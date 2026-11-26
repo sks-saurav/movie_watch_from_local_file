@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CINEVAULT — Local Movie Library</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <!-- Sticky Glassmorphic Top Navbar -->
+  <header class="navbar" id="navbar">
+    <div class="navbar-left">
+      <a href="/" class="brand" id="brandHome" title="CINEVAULT Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M4 3h3l5 13.5L17 3h3v18h-3V9.5L13.2 19h-2.4L7 9.5V21H4V3z"/>
+          </svg>
+        </span>
+        <span class="brand-text">CINEVAULT</span>
+      </a>
+
+      <div class="status-group">
+        <div class="watch-pill" id="watchPill" title="Checking folder status...">
+          <span class="watch-dot" id="watchDot"></span>
+          <span class="watch-label" id="watchLabel">Connecting…</span>
+        </div>
+
+        <div class="sync-pill hidden" id="syncPill" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="syncLabel">Syncing…</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="navbar-center">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="Search title, genre, year, or file…"
+          autocomplete="off"
+          aria-label="Search movies"
+        >
+        <button type="button" id="clearSearchBtn" class="search-clear hidden" aria-label="Clear search" title="Clear search">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="navbar-right">
+      <div class="view-toggle" role="group" aria-label="View mode">
+        <button type="button" class="toggle-btn active" id="viewBrowseBtn" data-view="browse">Browse Rows</button>
+        <button type="button" class="toggle-btn" id="viewGridBtn" data-view="grid">All Movies Grid</button>
+      </div>
+
+      <div class="sort-wrap">
+        <label for="sortSelect" class="sr-only">Sort movies</label>
+        <select id="sortSelect" class="sort-select" aria-label="Sort movies">
+          <option value="recent">Recently Added</option>
+          <option value="title">Title A–Z</option>
+          <option value="year">Year</option>
+          <option value="rating">Rating</option>
+        </select>
+      </div>
+
+      <a href="/folders" class="nav-btn" id="manageFoldersNavBtn" title="Manage movie folders">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span class="nav-btn-text">Folders</span>
+      </a>
+
+      <button type="button" class="nav-btn" id="rescanBtn" title="Rescan movie folders">
+        <svg class="rescan-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        <span class="nav-btn-text">Rescan</span>
+      </button>
+
+      <button type="button" class="nav-icon-btn" id="settingsBtn" title="Settings" aria-label="Open settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Setup / Warning Banner -->
+  <div id="warningBanner" class="warning-banner hidden" role="alert"></div>
+
+  <!-- Main Content -->
+  <main class="main-content" id="mainContent">
+    <!-- Hero Featured Banner -->
+    <section id="heroSection" class="hero-section hidden" aria-label="Featured movie"></section>
+
+    <!-- Genre Filter Bar (Grid Mode) -->
+    <section id="genreFilterBar" class="genre-filter-bar hidden" aria-label="Filter by genre"></section>
+
+    <!-- Search Header -->
+    <section id="searchHeader" class="search-header hidden"></section>
+
+    <!-- Library Container (Rows or Grid) -->
+    <section id="libraryContainer" class="library-container"></section>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="empty-state hidden"></section>
+  </main>
+
+  <!-- Movie Detail Modal -->
+  <div id="movieModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-panel movie-modal-panel" id="movieModalPanel">
+      <button type="button" class="modal-close" id="closeMovieModal" aria-label="Close movie details">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <div id="movieModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-panel settings-modal-panel">
+      <button type="button" class="modal-close" id="closeSettingsModal" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <div class="settings-header">
+        <h2 id="settingsModalTitle">Library Settings</h2>
+        <p class="settings-subtitle">Local configuration and metadata enrichment</p>
+      </div>
+      <div class="settings-body">
+        <div class="settings-group">
+          <div class="settings-label-row">
+            <label class="settings-label">Movie Folders</label>
+            <a href="/folders" class="btn btn-secondary btn-sm">Manage Folders →</a>
+          </div>
+          <div class="settings-readonly" id="settingsMoviesDir">—</div>
+          <p class="settings-hint">Add, edit, or remove movie folders on the <a href="/folders" class="inline-link">Manage Folders</a> page.</p>
+        </div>
+
+        <div class="settings-status-grid">
+          <div class="settings-stat">
+            <span class="settings-stat-label">Folder Status</span>
+            <span class="settings-stat-value" id="settingsDirStatus">—</span>
+          </div>
+          <div class="settings-stat">
+            <span class="settings-stat-label">Live Watcher</span>
+            <span class="settings-stat-value" id="settingsWatchStatus">—</span>
+          </div>
+          <div class="settings-stat">
+            <span class="settings-stat-label">VLC Media Player</span>
+            <span class="settings-stat-value" id="settingsVlcStatus">—</span>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="settings-form">
+          <div class="settings-group">
+            <label for="tmdbKeyInput" class="settings-label">
+              TMDB API Key <span class="badge-muted">Optional</span>
+            </label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="tmdbKeyInput"
+                class="text-input"
+                placeholder="Enter TMDB API key (v3 auth)…"
+                autocomplete="off"
+              >
+              <button type="button" id="toggleTmdbKeyBtn" class="btn btn-ghost btn-sm">Show</button>
+            </div>
+            <p class="settings-hint" id="tmdbKeyHint">
+              Improves poster &amp; metadata matching accuracy. Saving re-queues unmatched or pending movies.
+            </p>
+          </div>
+          <div class="settings-actions">
+            <button type="button" class="btn btn-secondary" id="cancelSettingsBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="saveSettingsBtn">Save Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "movies_dirs": [
+    "D:\\Movies"
+  ],
+  "vlc_path": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+  "port": 8765,
+  "tmdb_api_key": "",
+  "video_extensions": [
+    ".mp4",
+    ".mkv",
+    ".avi",
+    ".mov",
+    ".wmv",
+    ".flv",
+    ".webm",
+    ".m4v",
+    ".mpg",
+    ".mpeg",
+    ".ts"
+  ]
+}

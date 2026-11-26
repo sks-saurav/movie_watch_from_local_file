@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Folders — CINEVAULT</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/folders.js" defer></script>
+</head>
+<body>
+  <!-- Top Navbar -->
+  <header class="navbar scrolled" id="navbar">
+    <div class="navbar-left">
+      <a href="/" class="brand" title="CINEVAULT Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M4 3h3l5 13.5L17 3h3v18h-3V9.5L13.2 19h-2.4L7 9.5V21H4V3z"/>
+          </svg>
+        </span>
+        <span class="brand-text">CINEVAULT</span>
+      </a>
+
+      <div class="status-group">
+        <div class="watch-pill" id="watchPill" title="Folder watcher status">
+          <span class="watch-dot" id="watchDot"></span>
+          <span class="watch-label" id="watchLabel">Connecting…</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="navbar-right">
+      <button type="button" class="nav-btn" id="rescanAllBtn" title="Rescan all folders">
+        <svg class="rescan-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        <span>Rescan All</span>
+      </button>
+
+      <a href="/" class="btn btn-primary btn-sm">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+        Back to Library
+      </a>
+    </div>
+  </header>
+
+  <main class="folders-page">
+    <div class="folders-hero">
+      <div>
+        <span class="folders-kicker">LIBRARY SOURCES</span>
+        <h1>Manage Movie Folders</h1>
+        <p class="folders-subtitle">
+          Add, edit, or remove local folders scanned by CineVault. Changes save automatically, restart live file watchers immediately, and retain cached posters and metadata for movies still on disk.
+        </p>
+      </div>
+      <div class="folders-summary-pill" id="foldersSummaryPill">0 folders</div>
+    </div>
+
+    <!-- Add New Folder Card -->
+    <section class="folders-card" aria-labelledby="addFolderHeading">
+      <div class="folders-card-header">
+        <h2 id="addFolderHeading">Add a Movie Folder</h2>
+        <p>Enter a Windows folder path or click Browse to select one from File Explorer.</p>
+      </div>
+      <form id="addFolderForm" class="add-folder-form">
+        <input
+          type="text"
+          id="newFolderInput"
+          class="text-input"
+          placeholder="e.g. D:\Movies or E:\Media\Films"
+          autocomplete="off"
+          required
+        >
+        <button type="button" class="btn btn-secondary" id="browseNewFolderBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          Browse…
+        </button>
+        <button type="submit" class="btn btn-primary" id="addFolderSubmitBtn">Add Folder</button>
+      </form>
+    </section>
+
+    <!-- Configured Folders List Card -->
+    <section class="folders-card" aria-labelledby="configuredFoldersHeading">
+      <div class="folders-card-header">
+        <h2 id="configuredFoldersHeading">Configured Folders</h2>
+        <p>All listed directories are scanned recursively for video files.</p>
+      </div>
+      <div id="foldersList" class="folders-list"></div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
