@@ -185,6 +185,7 @@ class LibraryAndApiTests(unittest.TestCase):
     def test_frontend_static_assets_served(self) -> None:
         for asset_path, expected_text in (
             ("/", "CINEVAULT"),
+            ("/favicon.svg", "#e50914"),
             ("/folders", "Manage Movie Folders"),
             ("/folders.js", "/api/directories"),
             ("/styles.css", "--bg: #141414"),
@@ -238,6 +239,48 @@ class LibraryAndApiTests(unittest.TestCase):
         legacy_path.write_text(json.dumps({"movies_dir": "D:\\LegacyMovies"}), encoding="utf-8")
         cfg = load_config(legacy_path)
         self.assertEqual(cfg.movies_dirs, ["D:\\LegacyMovies"])
+
+    def test_idle_shutdown_after_last_sse_client_disconnects(self) -> None:
+        shutdown_event = threading.Event()
+        idle_ctx = AppContext(
+            self.root,
+            config_path=self.config_path,
+            db_path=self.root / "data" / "idle_test.db",
+            posters_dir=self.root / "data" / "posters",
+            frontend_dir=Path(__file__).resolve().parent.parent / "frontend",
+            metadata_fetcher=lambda *_: None,
+            vlc_launcher=lambda *_: None,
+            idle_shutdown_seconds=0.35,
+            on_idle_shutdown=shutdown_event.set,
+        )
+        idle_ctx.start()
+        idle_srv = create_http_server(idle_ctx, host="127.0.0.1", port=0)
+        idle_port = idle_srv.server_address[1]
+        threading.Thread(target=idle_srv.serve_forever, daemon=True).start()
+
+        try:
+            # Should not shut down before any client connects
+            time.sleep(0.45)
+            self.assertFalse(shutdown_event.is_set())
+
+            # Connect, disconnect, and reconnect quickly -> cancels shutdown
+            resp1 = urllib.request.urlopen(f"http://127.0.0.1:{idle_port}/api/events", timeout=5)
+            resp1.readline()
+            resp1.close()
+
+            time.sleep(0.1)
+            resp2 = urllib.request.urlopen(f"http://127.0.0.1:{idle_port}/api/events", timeout=5)
+            resp2.readline()
+            time.sleep(0.45)
+            self.assertFalse(shutdown_event.is_set())
+
+            # Close final SSE connection -> shutdown triggers after grace window
+            resp2.close()
+            self.assertTrue(shutdown_event.wait(timeout=3.0))
+        finally:
+            idle_srv.shutdown()
+            idle_srv.server_close()
+            idle_ctx.stop()
 
 
 if __name__ == "__main__":

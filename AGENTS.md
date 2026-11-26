@@ -14,8 +14,8 @@ This document gives AI coding agents the architecture, contracts, conventions, a
 
 | Path | Responsibility |
 | :--- | :--- |
-| `app.py` | CLI entrypoint (`--no-browser`, `--host`), initializes `AppContext`, starts `ThreadingHTTPServer`, opens browser. |
-| `start_app.bat` | Windows launcher using local Python 3.15 path if present, falling back to `python`. |
+| `app.py` | CLI entrypoint (`--no-browser`, `--host`, `--no-auto-shutdown`), redirects stdout/stderr to `data/app.log` when headless (`pythonw.exe`), opens Chrome/browser, shuts down automatically after last SSE client disconnects (`2.5s` grace). |
+| `start_app.bat` | Windows launcher that runs `app.py` silently via `pythonw.exe` (no lingering console window). |
 | `config.example.json` | Sample config committed to git. (`config.json` is gitignored and auto-created on startup if missing.) |
 | `backend/config.py` | `AppConfig` dataclass, `load_config` (migrates legacy `movies_dir` string to `movies_dirs` list), atomic `save_config`. |
 | `backend/filename_parser.py` | `parse_movie_filename(file_path, movies_root)` strips release tags/brackets, extracts year, falls back to parent folder for generic filenames. |

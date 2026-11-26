@@ -6,6 +6,8 @@ import json
 import mimetypes
 import os
 import queue
+import select
+import socket
 import subprocess
 import sys
 import threading
@@ -45,19 +47,33 @@ def _pick_folder_native() -> str:
 class SSEBroker:
     """Manages active Server-Sent Events client queues."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_clients_change: Callable[[int], None] | None = None) -> None:
         self._clients: set[queue.Queue[str]] = set()
         self._lock = threading.Lock()
+        self._on_clients_change = on_clients_change
+
+    def client_count(self) -> int:
+        with self._lock:
+            return len(self._clients)
 
     def subscribe(self) -> queue.Queue[str]:
         q: queue.Queue[str] = queue.Queue(maxsize=128)
         with self._lock:
             self._clients.add(q)
+            count = len(self._clients)
+        if self._on_clients_change:
+            self._on_clients_change(count)
         return q
 
     def unsubscribe(self, q: queue.Queue[str]) -> None:
+        removed = False
         with self._lock:
-            self._clients.discard(q)
+            if q in self._clients:
+                self._clients.discard(q)
+                removed = True
+            count = len(self._clients)
+        if removed and self._on_clients_change:
+            self._on_clients_change(count)
 
     def publish(self, event_name: str, payload: dict) -> None:
         frame = f"event: {event_name}\ndata: {json.dumps(payload)}\n\n"
@@ -85,6 +101,8 @@ class AppContext:
         vlc_launcher: Callable[[str, AppConfig], None] | None = None,
         folder_picker: Callable[[], str] | None = None,
         reconcile_interval: float = 8.0,
+        idle_shutdown_seconds: float | None = None,
+        on_idle_shutdown: Callable[[], None] | None = None,
     ) -> None:
         self.base_dir = base_dir
         self.config_path = config_path or (base_dir / "config.json")
@@ -95,7 +113,15 @@ class AppContext:
         self._config_lock = threading.RLock()
         self._config = load_config(self.config_path)
         self.db = MovieDatabase(self.db_path)
-        self.sse = SSEBroker()
+
+        self._idle_lock = threading.Lock()
+        self._idle_shutdown_seconds = idle_shutdown_seconds
+        self._on_idle_shutdown = on_idle_shutdown
+        self._has_seen_sse_client = False
+        self._idle_timer: threading.Timer | None = None
+        self._stopped = False
+
+        self.sse = SSEBroker(on_clients_change=self._handle_sse_clients_change)
         self._vlc_launcher = vlc_launcher or launch_in_vlc
         self._folder_picker = folder_picker or _pick_folder_native
 
@@ -187,9 +213,43 @@ class AppContext:
         self.watcher.start()
 
     def stop(self) -> None:
+        with self._idle_lock:
+            self._stopped = True
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+                self._idle_timer = None
         self.watcher.stop()
         self.metadata_worker.stop()
         self.db.close()
+
+    def _handle_sse_clients_change(self, count: int) -> None:
+        if self._idle_shutdown_seconds is None or self._on_idle_shutdown is None:
+            return
+        with self._idle_lock:
+            if self._stopped:
+                return
+            if count > 0:
+                self._has_seen_sse_client = True
+                if self._idle_timer is not None:
+                    self._idle_timer.cancel()
+                    self._idle_timer = None
+                return
+            if not self._has_seen_sse_client:
+                return
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+            timer = threading.Timer(self._idle_shutdown_seconds, self._trigger_idle_shutdown)
+            timer.daemon = True
+            self._idle_timer = timer
+            timer.start()
+
+    def _trigger_idle_shutdown(self) -> None:
+        with self._idle_lock:
+            self._idle_timer = None
+            if self._stopped or self.sse.client_count() > 0:
+                return
+        if self._on_idle_shutdown:
+            self._on_idle_shutdown()
 
     def _cleanup_orphaned_images(self, removed: list[dict]) -> None:
         if not removed or not self.posters_dir.exists():
@@ -473,12 +533,14 @@ def create_http_server(context: AppContext, host: str = "127.0.0.1", port: int |
                 last_ping = time.monotonic()
                 while True:
                     try:
-                        frame = q.get(timeout=2.0)
+                        frame = q.get(timeout=0.5)
                         self.wfile.write(frame.encode("utf-8"))
                         self.wfile.flush()
                         last_ping = time.monotonic()
                     except queue.Empty:
-                        if time.monotonic() - last_ping >= 15.0:
+                        if self._is_client_disconnected():
+                            break
+                        if time.monotonic() - last_ping >= 5.0:
                             self.wfile.write(b": keepalive\n\n")
                             self.wfile.flush()
                             last_ping = time.monotonic()
@@ -486,6 +548,17 @@ def create_http_server(context: AppContext, host: str = "127.0.0.1", port: int |
                 pass
             finally:
                 context.sse.unsubscribe(q)
+
+        def _is_client_disconnected(self) -> bool:
+            try:
+                readable, _, _ = select.select([self.connection], [], [], 0)
+                if readable:
+                    peeked = self.connection.recv(1, socket.MSG_PEEK)
+                    if not peeked:
+                        return True
+            except (OSError, ValueError):
+                return True
+            return False
 
     class ReusableThreadingHTTPServer(ThreadingHTTPServer):
         allow_reuse_address = True

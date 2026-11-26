@@ -57,11 +57,11 @@ Stop digging through plain Windows File Explorer folders to pick a movie for ton
    ```
 
 2. **Launch the app**
-   - Double-click **`start_app.bat`**, or run from a terminal:
+   - Double-click **`start_app.bat`** (runs silently with no Command Prompt window and opens Google Chrome to **`http://127.0.0.1:8765`**; closing the browser tab automatically stops the background app).
+   - Or run from a terminal if you prefer console logs:
      ```powershell
-     python app.py
+     python app.py --no-auto-shutdown
      ```
-   - Your default browser opens automatically to **`http://127.0.0.1:8765`**.
    - On first run, `config.json` is automatically created (or you can copy `config.example.json` to `config.json` beforehand).
 
 3. **Add your movie folders**

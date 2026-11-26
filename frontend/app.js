@@ -82,6 +82,12 @@
     bindEvents();
     fetchLibrary();
     connectSSE();
+    window.addEventListener('pagehide', () => {
+      if (state.sse) {
+        state.sse.close();
+        state.sse = null;
+      }
+    });
   }
 
   function bindEvents() {
