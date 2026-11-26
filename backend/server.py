@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlparse
 from backend.config import AppConfig, _normalize_dir_list, load_config, save_config
 from backend.database import MovieDatabase
 from backend.metadata import MetadataWorker
+from backend.trash import RecycleBinError, move_to_recycle_bin
 from backend.vlc_launcher import VLCLaunchError, launch_in_vlc
 from backend.watcher import LibraryWatcher
 
@@ -99,6 +100,7 @@ class AppContext:
         frontend_dir: Path | None = None,
         metadata_fetcher: Callable[[str, int | None, str], dict | None] | None = None,
         vlc_launcher: Callable[[str, AppConfig], None] | None = None,
+        file_deleter: Callable[[str, AppConfig], None] | None = None,
         folder_picker: Callable[[], str] | None = None,
         reconcile_interval: float = 8.0,
         idle_shutdown_seconds: float | None = None,
@@ -123,6 +125,7 @@ class AppContext:
 
         self.sse = SSEBroker(on_clients_change=self._handle_sse_clients_change)
         self._vlc_launcher = vlc_launcher or launch_in_vlc
+        self._file_deleter = file_deleter or move_to_recycle_bin
         self._folder_picker = folder_picker or _pick_folder_native
 
         self.metadata_worker = MetadataWorker(
@@ -206,6 +209,30 @@ class AppContext:
         for movie in pending:
             self.metadata_worker.enqueue(int(movie["id"]))
         return self.get_public_config()
+
+    def delete_movie(self, movie_id: int) -> dict | None:
+        """Move a movie's file to Recycle Bin, remove its DB row, and notify SSE clients."""
+        movie = self.db.get_movie(movie_id)
+        if not movie:
+            return None
+
+        self._file_deleter(movie["file_path"], self.get_config())
+
+        removed = self.db.delete_movie(movie_id)
+        if removed is None:
+            return None
+
+        self._cleanup_orphaned_images([removed])
+        self.sse.publish(
+            "library_sync",
+            {
+                "added": [],
+                "removed_ids": [int(removed["id"])],
+                "updated": [],
+                "config": self.get_public_config(),
+            },
+        )
+        return removed
 
     def start(self) -> None:
         self.posters_dir.mkdir(parents=True, exist_ok=True)
@@ -498,6 +525,43 @@ def create_http_server(context: AppContext, host: str = "127.0.0.1", port: int |
                         context.metadata_worker.enqueue(movie_id)
                         self._send_json(HTTPStatus.OK, {"status": "queued", "movie": updated_movie})
                         return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            parts = [p for p in parsed.path.split("/") if p]
+            if len(parts) == 3 and parts[0] == "api" and parts[1] == "movies":
+                try:
+                    movie_id = int(parts[2])
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid movie ID"})
+                    return
+
+                try:
+                    removed = context.delete_movie(movie_id)
+                except RecycleBinError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except OSError as exc:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"Failed to move movie file to Recycle Bin: {exc}"},
+                    )
+                    return
+                except Exception as exc:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"Failed to delete movie: {exc}"},
+                    )
+                    return
+
+                if not removed:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Movie not found"})
+                    return
+
+                self._send_json(HTTPStatus.OK, {"status": "deleted", "movie": removed})
+                return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
 

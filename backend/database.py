@@ -123,6 +123,17 @@ class MovieDatabase:
             row = self._conn.execute("SELECT * FROM movies WHERE file_path = ?", (file_path,)).fetchone()
             return _row_to_dict(row) if row else None
 
+    def delete_movie(self, movie_id: int) -> dict | None:
+        """Delete a movie row by numeric ID and return the removed movie if found."""
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM movies WHERE id = ?", (movie_id,)).fetchone()
+            if row is None:
+                return None
+            movie = _row_to_dict(row)
+            self._conn.execute("DELETE FROM movies WHERE id = ?", (movie_id,))
+            self._conn.commit()
+            return movie
+
     def list_pending_movies(self) -> list[dict]:
         """Return movies waiting for metadata lookup."""
         with self._lock:

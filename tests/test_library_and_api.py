@@ -11,6 +11,7 @@ from pathlib import Path
 
 from backend.config import AppConfig, load_config, save_config
 from backend.server import AppContext, create_http_server
+from backend.trash import RecycleBinError
 
 
 class LibraryAndApiTests(unittest.TestCase):
@@ -35,6 +36,8 @@ class LibraryAndApiTests(unittest.TestCase):
         save_config(cfg, self.config_path)
 
         self.launched_paths: list[str] = []
+        self.deleted_paths: list[str] = []
+        self.delete_error: Exception | None = None
 
         def fake_fetcher(title: str, year: int | None, tmdb_key: str) -> dict | None:
             return {
@@ -53,6 +56,12 @@ class LibraryAndApiTests(unittest.TestCase):
         def fake_vlc(file_path: str, config: AppConfig) -> None:
             self.launched_paths.append(file_path)
 
+        def fake_deleter(file_path: str, config: AppConfig) -> None:
+            if self.delete_error is not None:
+                raise self.delete_error
+            self.deleted_paths.append(file_path)
+            Path(file_path).unlink()
+
         self.picked_folder = str(self.root / "picked_dir")
 
         self.context = AppContext(
@@ -63,6 +72,7 @@ class LibraryAndApiTests(unittest.TestCase):
             frontend_dir=Path(__file__).resolve().parent.parent / "frontend",
             metadata_fetcher=fake_fetcher,
             vlc_launcher=fake_vlc,
+            file_deleter=fake_deleter,
             folder_picker=lambda: self.picked_folder,
             reconcile_interval=0.5,
         )
@@ -102,6 +112,9 @@ class LibraryAndApiTests(unittest.TestCase):
 
     def _put_json(self, path: str, payload: dict | None = None) -> tuple[int, dict]:
         return self._send_json("PUT", path, payload)
+
+    def _delete_json(self, path: str) -> tuple[int, dict]:
+        return self._send_json("DELETE", path)
 
     def _wait_for_condition(self, predicate, timeout: float = 4.0) -> None:
         deadline = time.monotonic() + timeout
@@ -182,6 +195,72 @@ class LibraryAndApiTests(unittest.TestCase):
             lambda: self._get_json("/api/movies")["movies"][0]["display_title"] == "Interstellar (Matched)"
         )
 
+    def test_delete_movie_moves_to_recycle_bin_cleans_poster_and_emits_sse(self) -> None:
+        self._wait_for_condition(
+            lambda: len(self._get_json("/api/movies")["movies"]) == 1
+            and self._get_json("/api/movies")["movies"][0]["metadata_status"] == "matched"
+        )
+        movie = self._get_json("/api/movies")["movies"][0]
+        movie_id = movie["id"]
+        movie_file = Path(movie["file_path"])
+        self.assertTrue(movie_file.exists())
+
+        # Create a cached poster file referenced by this movie to verify cleanup
+        poster_path = self.context.posters_dir / f"poster_{movie_id}_test.jpg"
+        poster_path.write_bytes(b"poster bytes")
+        self.context.db.update_metadata(movie_id, poster_file=poster_path.name)
+
+        # Verify invalid ID and missing ID errors
+        status, err_resp = self._delete_json("/api/movies/not-a-number")
+        self.assertEqual(status, 400)
+        self.assertIn("error", err_resp)
+
+        status, err_resp = self._delete_json("/api/movies/999999")
+        self.assertEqual(status, 404)
+        self.assertIn("error", err_resp)
+
+        # Verify RecycleBinError preserves DB row and returns 400
+        self.delete_error = RecycleBinError("Simulated lock error")
+        status, err_resp = self._delete_json(f"/api/movies/{movie_id}")
+        self.assertEqual(status, 400)
+        self.assertIn("Simulated lock error", err_resp["error"])
+        self.assertEqual(len(self._get_json("/api/movies")["movies"]), 1)
+        self.delete_error = None
+
+        # Subscribe to SSE stream to observe library_sync removal event
+        sse_lines: list[str] = []
+        stop_sse = threading.Event()
+
+        def read_sse() -> None:
+            try:
+                with urllib.request.urlopen(f"{self.base_url}/api/events", timeout=5) as resp:
+                    while not stop_sse.is_set():
+                        line = resp.readline().decode("utf-8", errors="replace")
+                        if not line:
+                            break
+                        sse_lines.append(line.strip())
+            except (TimeoutError, OSError):
+                pass
+
+        sse_thread = threading.Thread(target=read_sse, daemon=True)
+        sse_thread.start()
+        self._wait_for_condition(lambda: any("event: connected" in line for line in sse_lines))
+
+        status, del_resp = self._delete_json(f"/api/movies/{movie_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(del_resp["status"], "deleted")
+        self.assertEqual(del_resp["movie"]["id"], movie_id)
+        self.assertEqual(self.deleted_paths, [str(movie_file)])
+        self.assertFalse(movie_file.exists())
+        self.assertFalse(poster_path.exists())
+        self.assertEqual(self._get_json("/api/movies")["movies"], [])
+
+        self._wait_for_condition(
+            lambda: any("event: library_sync" in line for line in sse_lines)
+            and any(f'"removed_ids": [{movie_id}]' in line for line in sse_lines)
+        )
+        stop_sse.set()
+
     def test_frontend_static_assets_served(self) -> None:
         for asset_path, expected_text in (
             ("/", "CINEVAULT"),
@@ -195,6 +274,11 @@ class LibraryAndApiTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 body = resp.read().decode("utf-8")
                 self.assertIn(expected_text, body)
+
+        with urllib.request.urlopen(f"{self.base_url}/", timeout=5) as resp:
+            self.assertIn("deleteConfirmModal", resp.read().decode("utf-8"))
+        with urllib.request.urlopen(f"{self.base_url}/app.js", timeout=5) as resp:
+            self.assertIn("method: 'DELETE'", resp.read().decode("utf-8"))
 
     def test_multiple_directories_crud_and_persistence(self) -> None:
         self._wait_for_condition(lambda: len(self._get_json("/api/movies")["movies"]) == 1)

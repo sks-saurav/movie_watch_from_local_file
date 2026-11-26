@@ -623,6 +623,21 @@ select {
   background: rgba(255, 255, 255, 0.18);
 }
 
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.28);
+}
+
+.btn-danger:hover {
+  background: #dc2626;
+}
+
+.btn-danger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--text-muted);
@@ -910,6 +925,41 @@ select {
 }
 
 /* Card Top Badges */
+.card-delete-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 15, 15, 0.82);
+  backdrop-filter: blur(6px);
+  color: #f5f5f5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity var(--transition), background-color var(--transition), border-color var(--transition), transform 140ms ease;
+}
+
+.movie-card:hover .card-delete-btn,
+.movie-card:focus-visible .card-delete-btn,
+.movie-card:focus-within .card-delete-btn,
+.card-delete-btn:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.card-delete-btn:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
 .card-rating-badge {
   position: absolute;
   top: 8px;
@@ -1071,6 +1121,74 @@ select {
 
 .settings-modal-panel {
   max-width: 540px;
+}
+
+#deleteConfirmModal {
+  z-index: 120;
+}
+
+.delete-modal-panel {
+  max-width: 480px;
+}
+
+.delete-modal-body {
+  padding: 28px 26px 24px;
+  text-align: center;
+}
+
+.delete-modal-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.delete-modal-body h2 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.delete-modal-desc {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.delete-modal-file {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: #121212;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  text-align: left;
+  margin-bottom: 20px;
+}
+
+.delete-modal-filename {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-all;
+  margin-bottom: 4px;
+}
+
+.delete-modal-filepath {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+.delete-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .modal-close {

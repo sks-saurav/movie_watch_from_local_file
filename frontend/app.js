@@ -27,6 +27,9 @@
     heroIndex: 0,
     heroMovieId: null,
     activeModalMovieId: null,
+    pendingDeleteMovieId: null,
+    deleteInProgress: false,
+    recentlyDeletedIds: new Set(),
     rematchOpen: false,
     scanning: false,
     pendingMetadata: 0,
@@ -74,6 +77,12 @@
     dom.toggleTmdbKeyBtn = document.getElementById('toggleTmdbKeyBtn');
     dom.tmdbKeyHint = document.getElementById('tmdbKeyHint');
     dom.saveSettingsBtn = document.getElementById('saveSettingsBtn');
+    dom.deleteConfirmModal = document.getElementById('deleteConfirmModal');
+    dom.closeDeleteModal = document.getElementById('closeDeleteModal');
+    dom.deleteModalMessage = document.getElementById('deleteModalMessage');
+    dom.deleteModalFile = document.getElementById('deleteModalFile');
+    dom.cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+    dom.confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
     dom.toastContainer = document.getElementById('toastContainer');
   }
 
@@ -133,12 +142,18 @@
     dom.closeSettingsModal.addEventListener('click', closeSettingsModal);
     dom.cancelSettingsBtn.addEventListener('click', closeSettingsModal);
     dom.closeMovieModal.addEventListener('click', closeMovieModal);
+    dom.closeDeleteModal.addEventListener('click', closeDeleteModal);
+    dom.cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+    dom.confirmDeleteBtn.addEventListener('click', executeDeleteMovie);
 
     dom.movieModal.addEventListener('click', (e) => {
       if (e.target === dom.movieModal) closeMovieModal();
     });
     dom.settingsModal.addEventListener('click', (e) => {
       if (e.target === dom.settingsModal) closeSettingsModal();
+    });
+    dom.deleteConfirmModal.addEventListener('click', (e) => {
+      if (e.target === dom.deleteConfirmModal) closeDeleteModal();
     });
 
     dom.toggleTmdbKeyBtn.addEventListener('click', () => {
@@ -151,6 +166,10 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (!dom.deleteConfirmModal.classList.contains('hidden')) {
+          closeDeleteModal();
+          return;
+        }
         if (!dom.movieModal.classList.contains('hidden')) {
           closeMovieModal();
           return;
@@ -333,8 +352,19 @@
         if (added.length > 0) {
           showToast(`Added ${added.length} new movie${added.length === 1 ? '' : 's'} to library`, 'info');
         }
-        if (removedIds.length > 0) {
-          showToast(`Removed ${removedIds.length} missing movie${removedIds.length === 1 ? '' : 's'}`, 'info');
+        const unexpectedRemovedCount = removedIds.filter(
+          (id) => !state.recentlyDeletedIds.has(Number(id))
+        ).length;
+        if (unexpectedRemovedCount > 0) {
+          showToast(
+            `Removed ${unexpectedRemovedCount} missing movie${unexpectedRemovedCount === 1 ? '' : 's'}`,
+            'info'
+          );
+        }
+        for (const id of removedIds) {
+          if (state.pendingDeleteMovieId === Number(id) && !state.deleteInProgress) {
+            closeDeleteModal();
+          }
         }
 
         render();
@@ -986,6 +1016,40 @@
       card.appendChild(badge);
     }
 
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'card-delete-btn';
+    deleteBtn.title = 'Move to Recycle Bin';
+    deleteBtn.setAttribute('aria-label', `Delete ${title}`);
+    deleteBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polyline points="3 6 5 6 21 6"/>
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <path d="M10 11v6"/>
+        <path d="M14 11v6"/>
+      </svg>
+    `;
+    deleteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (clickTimer !== null) {
+        clearTimeout(clickTimer);
+        clickTimer = null;
+      }
+      const id = Number(card.dataset.movieId);
+      const latest = state.moviesById.get(id) || movie;
+      openDeleteModal(latest);
+    });
+    deleteBtn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+    });
+    deleteBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+      }
+    });
+    card.appendChild(deleteBtn);
+
     const overlay = document.createElement('div');
     overlay.className = 'card-overlay';
     overlay.innerHTML = `
@@ -1039,14 +1103,14 @@
     state.rematchOpen = false;
     renderMovieModal(movie);
     dom.movieModal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    syncBodyScrollLock();
   }
 
   function closeMovieModal() {
     state.activeModalMovieId = null;
     state.rematchOpen = false;
     dom.movieModal.classList.add('hidden');
-    document.body.style.overflow = '';
+    syncBodyScrollLock();
   }
 
   function renderMovieModal(movie) {
@@ -1093,6 +1157,15 @@
               </button>
               <button type="button" class="btn btn-secondary" id="toggleRematchBtn">
                 Fix Match
+              </button>
+              <button type="button" class="btn btn-danger-ghost" id="modalDeleteBtn">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6"/>
+                  <path d="M14 11v6"/>
+                </svg>
+                Delete
               </button>
             </div>
           </div>
@@ -1182,6 +1255,7 @@
     }
 
     document.getElementById('modalPlayBtn').addEventListener('click', () => playMovieInVLC(movie));
+    document.getElementById('modalDeleteBtn').addEventListener('click', () => openDeleteModal(movie));
 
     document.getElementById('toggleRematchBtn').addEventListener('click', () => {
       state.rematchOpen = !state.rematchOpen;
@@ -1248,7 +1322,95 @@
 
   function closeSettingsModal() {
     dom.settingsModal.classList.add('hidden');
-    document.body.style.overflow = '';
+    syncBodyScrollLock();
+  }
+
+  function syncBodyScrollLock() {
+    const anyOpen =
+      !dom.movieModal.classList.contains('hidden') ||
+      !dom.settingsModal.classList.contains('hidden') ||
+      !dom.deleteConfirmModal.classList.contains('hidden');
+    document.body.style.overflow = anyOpen ? 'hidden' : '';
+  }
+
+  // ---- Delete Confirmation Modal ----
+
+  function openDeleteModal(movie) {
+    if (!movie) return;
+    state.pendingDeleteMovieId = Number(movie.id);
+    const title = getMovieTitle(movie);
+    dom.deleteModalMessage.textContent =
+      `Are you sure you want to delete "${title}"? This will remove it from CineVault and move the file to your Recycle Bin.`;
+    dom.deleteModalFile.innerHTML = `
+      <div class="delete-modal-filename">${escapeHtml(movie.file_name || title)}</div>
+      <div class="delete-modal-filepath">${escapeHtml(movie.file_path || '')}</div>
+    `;
+    dom.confirmDeleteBtn.disabled = false;
+    dom.confirmDeleteBtn.textContent = 'Move to Recycle Bin';
+    dom.cancelDeleteBtn.disabled = false;
+    dom.deleteConfirmModal.classList.remove('hidden');
+    syncBodyScrollLock();
+    requestAnimationFrame(() => dom.cancelDeleteBtn.focus());
+  }
+
+  function closeDeleteModal() {
+    if (state.deleteInProgress) return;
+    state.pendingDeleteMovieId = null;
+    dom.deleteConfirmModal.classList.add('hidden');
+    syncBodyScrollLock();
+  }
+
+  async function executeDeleteMovie() {
+    const movieId = state.pendingDeleteMovieId;
+    if (!movieId || state.deleteInProgress) return;
+
+    const movie = state.moviesById.get(movieId);
+    const title = movie ? getMovieTitle(movie) : 'movie';
+
+    state.deleteInProgress = true;
+    state.recentlyDeletedIds.add(movieId);
+    dom.confirmDeleteBtn.disabled = true;
+    dom.cancelDeleteBtn.disabled = true;
+    dom.confirmDeleteBtn.textContent = 'Moving to Recycle Bin…';
+
+    try {
+      const res = await fetch(`/api/movies/${movieId}`, { method: 'DELETE' });
+      const rawText = await res.text();
+      let data = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch (_) {
+          if (res.status === 501) {
+            throw new Error(
+              'CineVault server needs a restart to enable deletion. Close all CineVault tabs for 3 seconds and reopen the app.'
+            );
+          }
+          throw new Error(`Unexpected server response (HTTP ${res.status})`);
+        }
+      }
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+
+      state.moviesById.delete(movieId);
+      state.movies = Array.from(state.moviesById.values());
+      state.deleteInProgress = false;
+      closeDeleteModal();
+      if (state.activeModalMovieId === movieId) {
+        closeMovieModal();
+      }
+      render();
+      showToast(`Moved "${title}" to Recycle Bin`, 'success');
+      setTimeout(() => state.recentlyDeletedIds.delete(movieId), 5000);
+    } catch (err) {
+      state.deleteInProgress = false;
+      state.recentlyDeletedIds.delete(movieId);
+      dom.confirmDeleteBtn.disabled = false;
+      dom.cancelDeleteBtn.disabled = false;
+      dom.confirmDeleteBtn.textContent = 'Move to Recycle Bin';
+      showToast(`Could not delete movie: ${err.message}`, 'error');
+    }
   }
 
   // ---- Toasts ----

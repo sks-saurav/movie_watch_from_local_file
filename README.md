@@ -35,6 +35,11 @@ Stop digging through plain Windows File Explorer folders to pick a movie for ton
   - **Persistent local cache**: Downloaded posters and metadata are saved in `data/library.db` and `data/posters/`, so restarts are instant and thumbnails stay cached until you delete the movie from disk.
 - **Built-In "Fix Match"**
   - Have a file with an obscure name? Click a movie -> **Fix Match**, type the clean title/year, and re-fetch its poster and details in one click.
+- **Delete Movies to Windows Recycle Bin**
+  - Delete movies directly from a card's hover trash button or from the movie detail modal with a confirmation dialog.
+  - Safely sends the local video file to the Windows Recycle Bin (`SHFileOperationW`), removes the library entry, cleans up orphaned cached posters, and syncs open tabs via SSE.
+- **Desktop Launcher Shortcut with Custom Icon**
+  - Run `Create_Desktop_Shortcut.bat` to create a `CINEVAULT` Windows Desktop shortcut featuring the custom multi-resolution `.ico` matching `favicon.svg`.
 - **Pure Python Standard Library Backend**
   - Zero `pip install` requirements and zero Node.js required. Runs on Python 3.10+ out of the box.
 
@@ -57,7 +62,8 @@ Stop digging through plain Windows File Explorer folders to pick a movie for ton
    ```
 
 2. **Launch the app**
-   - Double-click **`start_app.bat`** (runs silently with no Command Prompt window and opens Google Chrome to **`http://127.0.0.1:8765`**; closing the browser tab automatically stops the background app).
+   - Double-click **`MovieCatalouge.bat`** (runs silently with no Command Prompt window and opens Google Chrome to **`http://127.0.0.1:8765`**; closing the browser tab automatically stops the background app).
+   - *(Optional)* Double-click **`Create_Desktop_Shortcut.bat`** to place a **`CINEVAULT`** shortcut with the app's icon directly on your Windows Desktop.
    - Or run from a terminal if you prefer console logs:
      ```powershell
      python app.py --no-auto-shutdown
@@ -76,7 +82,8 @@ Stop digging through plain Windows File Explorer folders to pick a movie for ton
 | Action | Result |
 | :--- | :--- |
 | **Double-click** any movie card | Opens and plays the movie in **VLC Media Player** |
-| **Single-click** any movie card | Opens the **Movie Detail Modal** (synopsis, file size/path, Fix Match) |
+| **Single-click** any movie card | Opens the **Movie Detail Modal** (synopsis, file size/path, Fix Match, Delete) |
+| **Click Delete** (card trash icon or modal **Delete**) | Prompts for confirmation, then removes the movie and moves the file to the Windows Recycle Bin |
 | Click **Folders** (top bar) | Opens `/folders` to add, edit, or remove watched movie folders |
 | Press **`/`** anywhere | Focuses the live search bar |
 | Toggle **Browse Rows / All Movies Grid** | Switch between Netflix-style genre carousels and a full filterable grid |
@@ -115,29 +122,37 @@ You can manage folders directly on the `/folders` page and your TMDB key in **Se
 
 ```text
 local_movie_app/
-├── app.py                  # Application entry point & browser auto-launch
-├── start_app.bat           # One-click Windows launcher
-├── config.example.json     # Sample configuration template
-├── AGENTS.md               # Architecture & conventions guide for AI coding agents
+├── app.py                        # Application entry point & browser auto-launch
+├── MovieCatalouge.bat             # One-click silent Windows launcher
+├── Create_Desktop_Shortcut.bat   # Creates Desktop shortcut with custom CINEVAULT icon
+├── config.example.json           # Sample configuration template
+├── AGENTS.md                     # Architecture & conventions guide for AI coding agents
 ├── backend/
-│   ├── config.py           # Config loading, migration, and atomic saving
-│   ├── database.py         # Thread-safe SQLite movie library store
-│   ├── filename_parser.py  # Cleans movie titles & release years from filenames
-│   ├── metadata.py         # iTunes / IMDb+Wiki / optional TMDB fetcher & image cache
-│   ├── watcher.py          # Multi-directory Win32 ReadDirectoryChangesW watcher
-│   ├── vlc_launcher.py     # Safe detached VLC Media Player launcher
-│   └── server.py           # HTTP REST API, static server, and SSE broker
+│   ├── config.py                 # Config loading, migration, and atomic saving
+│   ├── database.py               # Thread-safe SQLite movie library store
+│   ├── filename_parser.py        # Cleans movie titles & release years from filenames
+│   ├── metadata.py               # iTunes / IMDb+Wiki / optional TMDB fetcher & image cache
+│   ├── watcher.py                # Multi-directory Win32 ReadDirectoryChangesW watcher
+│   ├── vlc_launcher.py           # Safe detached VLC Media Player launcher
+│   ├── trash.py                  # Safe Windows Recycle Bin deletion via SHFileOperationW
+│   └── server.py                 # HTTP REST API, static server, and SSE broker
 ├── frontend/
-│   ├── index.html          # Main Netflix-style movie library page
-│   ├── folders.html        # Dedicated Manage Movie Folders page (/folders)
-│   ├── styles.css          # Dark cinematic theme & responsive layout
-│   ├── app.js              # Library UI, modals, VLC triggers, SSE live updates
-│   └── folders.js          # Folder CRUD UI & native folder picker integration
-├── ss/                     # Application screenshots used in README.md
+│   ├── index.html                # Main Netflix-style movie library page
+│   ├── folders.html              # Dedicated Manage Movie Folders page (/folders)
+│   ├── styles.css                # Dark cinematic theme & responsive layout
+│   ├── app.js                    # Library UI, modals, VLC triggers, delete flow, SSE live updates
+│   ├── folders.js                # Folder CRUD UI & native folder picker integration
+│   ├── favicon.svg               # Vector browser favicon
+│   └── cinevault.ico             # Multi-resolution Windows Desktop shortcut icon
+├── scripts/
+│   └── create_shortcut.py        # Pure-Python .ico generator & Windows .lnk creator
+├── ss/                           # Application screenshots used in README.md
 └── tests/
     ├── test_filename_parser.py
     ├── test_metadata.py
-    └── test_library_and_api.py
+    ├── test_library_and_api.py
+    ├── test_trash.py
+    └── test_shortcut.py
 ```
 
 ---
